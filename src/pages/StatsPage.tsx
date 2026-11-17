@@ -10,8 +10,8 @@ import type { GroupStats, MemberStats, Session, TimedCompletion } from '../lib/t
 const DAY_MS = 24 * 60 * 60 * 1000
 
 /**
- * Numeros da run: quanto tempo faz, o ritmo, quem fez mais e as tasks que mais
- * demoraram. Tudo vem pronto da `get_stats`; aqui so se formata.
+ * Numeros da run: quanto tempo faz, o ritmo, quem fez mais, as tasks que mais
+ * demoraram e as ultimas concluidas. Tudo vem pronto da `get_stats`; aqui so se formata.
  *
  * Carrega uma vez ao abrir, sem polling: nada aqui precisa estar ao vivo, e
  * quem quiser o numero de agora da F5.
@@ -136,11 +136,11 @@ function StatsBody({ stats, startedAt }: { stats: GroupStats; startedAt: string 
       </Section>
 
       <Section title="As que mais demoraram" hint="top 10">
-        <TimedList items={stats.slowest} />
+        <TimedList items={stats.slowest} empty="Nenhuma task cronometrada ainda." />
       </Section>
 
-      <Section title="As mais rápidas" hint="top 5">
-        <TimedList items={stats.fastest} />
+      <Section title="Últimas concluídas" hint="pool + extras">
+        <TimedList items={stats.recent} empty="Nenhuma task concluída ainda." />
       </Section>
 
       <p className="text-xs text-muted">
@@ -215,15 +215,18 @@ function MemberRanking({ members, me }: { members: MemberStats[]; me: string }) 
   )
 }
 
-function TimedList({ items }: { items: TimedCompletion[] }) {
+function TimedList({ items, empty }: { items: TimedCompletion[]; empty: string }) {
   if (items.length === 0) {
-    return <p className="text-sm text-muted">Nenhuma task cronometrada ainda.</p>
+    return <p className="text-sm text-muted">{empty}</p>
   }
 
   return (
     <ol className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface">
       {items.map((it, i) => (
-        <li key={`${it.task_id}-${it.member_name}`} className="flex items-center gap-3 px-3 py-2.5">
+        <li
+          key={`${it.task_id}-${it.member_name}-${it.completed_at}`}
+          className="flex items-center gap-3 px-3 py-2.5"
+        >
           <span className="w-5 shrink-0 text-right text-sm font-bold tabular-nums text-muted">
             {i + 1}
           </span>
@@ -237,7 +240,9 @@ function TimedList({ items }: { items: TimedCompletion[] }) {
             <p className="truncate text-xs text-muted">
               {it.member_name}
               {it.extra && <span className="text-accent/75"> · extra</span>} ·{' '}
-              {formatShortDate(it.assigned_at)} → {formatShortDate(it.completed_at)}
+              {it.secs > 0
+                ? `${formatShortDate(it.assigned_at)} → ${formatShortDate(it.completed_at)}`
+                : formatShortDate(it.completed_at)}
             </p>
           </div>
 
@@ -247,7 +252,7 @@ function TimedList({ items }: { items: TimedCompletion[] }) {
           </span>
 
           <span className="shrink-0 text-right text-sm font-bold tabular-nums sm:w-24">
-            {formatDuration(it.secs)}
+            {it.secs > 0 ? formatDuration(it.secs) : '—'}
           </span>
         </li>
       ))}

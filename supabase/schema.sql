@@ -1448,7 +1448,8 @@ $$;
 -- Tempo de uma task = de quando a pessoa a pegou ate concluir. Fica de fora
 -- quem registrou direto, sem pegar antes (complete_task_by_id e
 -- complete_extra_by_id): a linha nasce com assigned_at = completed_at, e esses
--- zeros encheriam o ranking das mais rapidas.
+-- zeros distorceriam os rankings e a mediana. A lista `recent` e a excecao: ela
+-- mostra tudo que foi concluido, com ou sem tempo.
 --
 -- Datas sao agrupadas no fuso do grupo, para "melhor dia" e as sequencias
 -- virarem a meia-noite de Brasilia, nao a de Greenwich.
@@ -1562,16 +1563,21 @@ begin
         ) x
       ), '[]'::json),
 
-      'fastest', coalesce((
-        select json_agg(x order by x.secs)
+      -- As ultimas concluidas, pool e extras, inclusive as registradas direto
+      -- (essas tem secs = 0: nao ha tempo, so a data da conclusao).
+      'recent', coalesce((
+        select json_agg(x order by x.completed_at desc, x.rn desc)
         from (
           select t.id as task_id, t.name, t.tier, t.image_link,
-                 m.name as member_name, tm.assigned_at, tm.completed_at, tm.secs, tm.extra
-          from timed tm
-          join tasks t   on t.id = tm.task_id
-          join members m on m.id = tm.member_id
-          order by tm.secs, tm.completed_at
-          limit 5
+                 m.name as member_name, d.assigned_at, d.completed_at,
+                 greatest(extract(epoch from d.completed_at - d.assigned_at), 0)::bigint as secs,
+                 d.extra,
+                 row_number() over (order by d.completed_at, d.task_id) as rn
+          from done d
+          join tasks t   on t.id = d.task_id
+          join members m on m.id = d.member_id
+          order by d.completed_at desc, rn desc
+          limit 10
         ) x
       ), '[]'::json),
 

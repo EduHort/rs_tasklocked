@@ -165,7 +165,7 @@ export type PendingTaskPage = {
   items: PendingTask[]
 }
 
-/** Uma task concluida com o tempo que levou — linha dos rankings da /stats. */
+/** Uma task concluida com o tempo que levou — linha das listas da /stats. */
 export type TimedCompletion = {
   task_id: string
   name: string
@@ -174,7 +174,7 @@ export type TimedCompletion = {
   member_name: string
   assigned_at: string
   completed_at: string
-  /** de pegar a task ate concluir */
+  /** de pegar a task ate concluir. 0 = registrada direto, sem pegar antes */
   secs: number
   /** true = feita como extra */
   extra: boolean
@@ -209,8 +209,11 @@ export type GroupStats = {
   members: MemberStats[]
   /** top 10. Registros diretos (sem pegar antes) ficam de fora. */
   slowest: TimedCompletion[]
-  /** top 5 */
-  fastest: TimedCompletion[]
+  /**
+   * As 10 ultimas concluidas (pool + extras), da mais nova para a mais antiga.
+   * Inclui registros diretos, que vem com secs = 0.
+   */
+  recent: TimedCompletion[]
   /** uma por semana, segunda a segunda, desde o comeco — inclusive as vazias */
   weeks: { week: string; pool: number; extra: number }[]
 }

@@ -135,7 +135,7 @@ select t_assert('Dani aparece zerada, mediana nula',
   (select (m->>'total') || '/' || coalesce(m->>'median_secs', 'null')
      from jsonb_array_elements((select j->'members' from s)) m where m->>'name' = 'Dani'), '0/null');
 
-\echo '\n--- 4. mais demoradas / mais rapidas ---'
+\echo '\n--- 4. mais demoradas / ultimas concluidas ---'
 select t_assert('slowest tem so as cronometradas', (select jsonb_array_length(j->'slowest') from s)::text, '5');
 select t_assert('mais demorada = t1 do Edu',
   (select j->'slowest'->0->>'member_name' || ' ' || (j->'slowest'->0->>'secs') from s), 'Edu 172800');
@@ -145,8 +145,16 @@ select t_assert('a extra da Ana entra marcada',
 select t_assert('registrada direto nunca aparece',
   (select count(*)::text from jsonb_array_elements((select j->'slowest' from s)) x
     where x->>'task_id' = (select id::text from tt where n = 3)), '0');
-select t_assert('mais rapida = 10 min do Bruno',
-  (select j->'fastest'->0->>'secs' from s), '600');
+select t_assert('recent: a mais nova primeiro (Bruno, 1 h atras)',
+  (select j->'recent'->0->>'member_name' from s), 'Bruno');
+select t_assert('recent: 10 no maximo, aqui sao todas as 6 concluidas',
+  (select jsonb_array_length(j->'recent') from s)::text, '6');
+select t_assert('recent: inclui a registrada direto, com secs = 0',
+  (select (x->>'secs') from jsonb_array_elements((select j->'recent' from s)) x
+    where x->>'task_id' = (select id::text from tt where n = 3)), '0');
+select t_assert('recent: a extra entra marcada',
+  (select count(*)::text from jsonb_array_elements((select j->'recent' from s)) x
+    where (x->>'extra')::boolean), '1');
 select t_assert('ativa nao entra em lugar nenhum',
   (select count(*)::text from jsonb_array_elements((select j->'slowest' from s)) x
     where x->>'task_id' = (select id::text from tt where n = 4)), '0');
