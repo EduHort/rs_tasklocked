@@ -241,6 +241,10 @@ pelo nome: há nomes repetidos, e o upstream corrige texto mantendo o id):
   - se já foi concluída, nada muda: continua contando como concluída;
 - **id removido que volta** ao upstream volta ao pool, e é avisado como task nova.
 
+Antes de buscar o upstream, o Worker também encosta no banco (`ping` no log) chamando a `sync_tasks`
+com um segredo inválido, que ela recusa sem escrever nada. É para o Supabase free não pausar o projeto
+por inatividade (7 dias) quando o upstream estiver fora do ar: sem isso, a sync não chegaria ao banco.
+
 É um **deploy separado do site**: o Cloudflare Pages não tem Cron Triggers, isso é do Workers.
 
 ```bash
@@ -280,7 +284,7 @@ quebrado) sem barrar uma remoção normal — hoje cada atualização do upstrea
 ### Acompanhar e disparar na mão
 
 ```bash
-npm run worker:log    # wrangler tail — {"inserted":N,"updated":N,"removed":N,"total":N,"tier_before":N,"tier_after":N,"discord":"…"}
+npm run worker:log    # wrangler tail — {"inserted":N,"updated":N,"removed":N,"total":N,"tier_before":N,"tier_after":N,"ping":"ok","discord":"…"}
 export SYNC_SECRET='…'   # o valor que o `npm run set-sync-secret` imprimiu
 curl -X POST https://<worker>.workers.dev -H "authorization: Bearer $SYNC_SECRET"
 ```

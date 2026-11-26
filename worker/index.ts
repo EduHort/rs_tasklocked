@@ -130,6 +130,45 @@ async function fetchUpstream() {
   return tasks
 }
 
+/**
+ * Encosta no banco antes de qualquer outra coisa. O free tier do Supabase pausa
+ * o projeto depois de 7 dias sem atividade, e a sync so chega ao banco depois de
+ * o upstream responder: se o GitHub falhar por uma semana, o projeto pausa.
+ *
+ * Chama a `sync_tasks` com um segredo que nunca bate. Ela le o `group_state` e
+ * recusa com INVALID_SYNC_SECRET antes de qualquer escrita, entao o banco e
+ * tocado sem mudar nada. (Nao ha RPC publica so de leitura, e criar uma
+ * exigiria reaplicar o schema.)
+ *
+ * Nunca lanca: se o banco estiver fora, a sync logo depois falha e avisa no
+ * Discord com a causa de verdade. Devolve o que aconteceu, para o log.
+ */
+async function pingDatabase(env: Env): Promise<string> {
+  try {
+    const response = await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/sync_tasks`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        apikey: env.SUPABASE_ANON_KEY,
+        authorization: `Bearer ${env.SUPABASE_ANON_KEY}`,
+      },
+      body: JSON.stringify({ p_secret: '', p_tasks: [] }),
+    })
+    const body = await response.text()
+    // So estes dois erros vem de dentro da funcao, ou seja, do Postgres.
+    if (body.includes('INVALID_SYNC_SECRET') || body.includes('SYNC_NOT_CONFIGURED')) {
+      return 'ok'
+    }
+    const detail = `${response.status}: ${truncate(body, 200)}`
+    console.error(`ping no banco inesperado (${detail})`)
+    return `inesperado ${detail}`
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err)
+    console.error(`ping no banco falhou: ${message}`)
+    return `falhou: ${message}`
+  }
+}
+
 async function sync(env: Env): Promise<SyncResult> {
   const tasks = await fetchUpstream()
 
@@ -294,12 +333,14 @@ async function notify(env: Env, result: SyncResult): Promise<string> {
 
 /** Sincroniza e avisa. Devolve o resumo que vai para o log. */
 async function run(env: Env): Promise<string> {
+  // Antes do upstream, de proposito: ver `pingDatabase`.
+  const ping = await pingDatabase(env)
   const result = await sync(env)
   const discord = await notify(env, result)
   // Sem o `new_tasks`: na primeira carga seriam ~1000 tasks no log.
   const { inserted, updated, total, tier_before, tier_after } = result
   const removed = result.removed_tasks?.length ?? 0
-  return JSON.stringify({ inserted, updated, removed, total, tier_before, tier_after, discord })
+  return JSON.stringify({ inserted, updated, removed, total, tier_before, tier_after, ping, discord })
 }
 
 /**
